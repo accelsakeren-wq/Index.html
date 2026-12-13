@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a10">
+<title>Hand Tracking Love</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: camera stage in the middle, live gesture chips below, one start card before the camera opens. */
+:root{
+  --bg:#0b0a10; --panel:#17141f; --line:#2c2739; --fg:#f5f1ff; --mute:#9a92b0;
+  --pink:#ff3d8b; --gold:#ffc531; --blue:#4aa8ff;
+  --font:Fredoka,"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg);color:var(--fg);font-family:var(--font);
+  display:flex;flex-direction:column;overflow:hidden;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+h1{margin:0;font-size:1.15rem;font-weight:700;display:flex;align-items:center;gap:8px;letter-spacing:.01em}
+h1 svg{width:22px;height:22px;fill:var(--pink)}
+.pill{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--mute);background:var(--panel);border:1px solid var(--line);padding:6px 12px;border-radius:999px;min-width:0}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}
+.pill.ok i{background:#43d98c}
+.pill.wait i{background:var(--gold)}
+.pill.err i{background:#ff5a5a}
+.pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wrap{flex:1;min-height:0;display:grid;place-items:center;position:relative;padding:0 8px}
+#stage{position:relative;background:#000;border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+#video,#fx{position:absolute;inset:0;width:100%;height:100%}
+#video{object-fit:fill}
+.card{position:absolute;inset:0;margin:auto;width:min(420px,calc(100% - 32px));height:fit-content;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px}
+.card h2{margin:0 0 6px;font-size:1.5rem;line-height:1.15}
+.card p{margin:0 0 14px;color:var(--mute);font-size:.95rem;line-height:1.45}
+.card ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.card li{display:flex;gap:10px;align-items:center;font-size:1rem}
+.card li b{font-weight:700}
+.card .em{font-size:1.4rem;width:2rem;text-align:center}
+.card small{display:block;margin-top:12px;color:var(--mute);font-size:.8rem;line-height:1.4}
+#msg{color:#ff8a8a;margin-top:10px;font-size:.9rem;display:none}
+button{font:inherit;cursor:pointer;border:0;color:var(--fg)}
+.primary{width:100%;padding:14px;border-radius:14px;font-weight:700;font-size:1.05rem;background:var(--pink);color:#fff}
+.primary:disabled{opacity:.6;cursor:default}
+.ghost{padding:9px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:.9rem}
+.ghost[aria-pressed="false"]{color:var(--mute)}
+footer{padding:12px 16px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.chip{--c:var(--mute);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:.9rem;color:var(--mute);transition:transform .15s,border-color .15s,background .15s,color .15s}
+.chip.on{--c:var(--pink);color:#fff;border-color:var(--c);background:color-mix(in srgb,var(--c) 28%,var(--panel));transform:scale(1.06)}
+.chip[data-g="up"].on{--c:var(--gold)}
+.chip[data-g="down"].on{--c:var(--blue)}
+.sp{flex-basis:100%;height:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21.5C5 15.7 1 12 1 7.3 1 4 3.5 1.5 6.7 1.5c2 0 3.9 1 5.3 2.9 1.4-1.9 3.3-2.9 5.3-2.9C20.5 1.5 23 4 23 7.3c0 4.7-4 8.4-11 14.2z"/></svg>Hand Tracking</h1>
+  <div class="pill" id="pill"><i></i><span id="status">Belum jalan</span></div>
+</header>
+
+<div id="wrap">
+  <div id="stage" hidden>
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="fx"></canvas>
+  </div>
+
+  <div class="card" id="start">
+    <h2>Hand tracking pakai kamera</h2>
+    <p>Semua diproses di browser kamu, videonya ga dikirim ke mana-mana.</p>
+    <ul>
+      <li><span class="em">💖</span><span><b>Dua tangan</b> bentuk love, hati-hati beterbangan</span></li>
+      <li><span class="em">👍</span><span><b>Jempol naik</b>, muncul MANTAP!</span></li>
+      <li><span class="em">👎</span><span><b>Jempol turun</b>, hujan sedih</span></li>
+    </ul>
+    <button class="primary" id="go">Nyalain kamera</button>
+    <div id="msg"></div>
+    <small>Butuh internet untuk memuat model tangan (sekitar 8 MB). Di HP, buka halaman ini lewat link HTTPS di Chrome, bukan dari file lokal.</small>
+  </div>
+</div>
+
+<footer id="foot" hidden>
+  <div class="chip" data-g="love">💖 Love</div>
+  <div class="chip" data-g="up">👍 Mantap</div>
+  <div class="chip" data-g="down">👎 Yah</div>
+  <div class="sp"></div>
+  <button class="ghost" id="skel" aria-pressed="true">Kerangka tangan</button>
+  <button class="ghost" id="flip">Balik kamera</button>
+</footer>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const video = $('#video'), canvas = $('#fx'), ctx = canvas.getContext('2d');
+const stage = $('#stage'), wrap = $('#wrap');
+const FONT = 'Fredoka,"Arial Rounded MT Bold","Arial Black",sans-serif';
+const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const COLORS = {love:'#ff3d8b', up:'#ffc531', down:'#4aa8ff', none:'#f5f1ff'};
+const BANNER = {love:{text:'LOVE LOVE 💖', color:'#ff5a9d'}, up:{text:'MANTAP! 👍', color:'#ffc531'}, down:{text:'YAH… 😢', color:'#7dbcff'}};
+
+let W = 0, H = 0, K = 1, dpr = 1;
+let landmarker = null, stream = null, facing = 'user', showSkel = true;
+let hands = [], particles = [];
+let stable = null, stableInfo = null, pending = null, pendCount = 0;
+let lastVideoTime = -1, lastTime = performance.now(), lastCount = -1;
+const lv = {love:0, up:0, down:0};
+const acc = {a:0, b:0, c:0};
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+function setStatus(text, kind) {
+  $('#status').textContent = text;
+  $('#pill').className = 'pill ' + (kind || '');
+}
+
+function fit() {
+  const r = wrap.getBoundingClientRect();
+  const vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+  const s = Math.min((r.width - 16) / vw, (r.height - 8) / vh);
+  W = Math.max(120, Math.floor(vw * s)); H = Math.max(90, Math.floor(vh * s));
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  K = Math.max(0.55, Math.min(W, H) / 720);
+}
+window.addEventListener('resize', () => { if (!stage.hidden) fit(); });
+
+async function openCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {facingMode: facing, width: {ideal: 640}, height: {ideal: 480}, frameRate: {ideal: 24, max: 30}}
+    });
+  } catch (e) {
+    if (e.name === 'NotAllowedError' || e.name === 'SecurityError') throw e;
+    stream = await navigator.mediaDevices.getUserMedia({audio: false, video: true});
+  }
+  video.srcObject = stream;
+  await video.play();
+  if (!video.videoWidth) await new Promise(r => video.addEventListener('loadedmetadata', r, {once: true}));
+  video.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+  stage.hidden = false;
+  fit();
+}
+
+async function loadModel() {
+  const {HandLandmarker, FilesetResolver} = await import(LIB + '/+esm');
+  const fileset = await FilesetResolver.forVisionTasks(LIB + '/wasm');
+  const make = delegate => HandLandmarker.createFromOptions(fileset, {
+    baseOptions: {modelAssetPath: MODEL, delegate},
+    runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5
+  });
+  try { landmarker = await make('GPU'); } catch (e) { landmarker = await make('CPU'); }
+}
+
+/* ---------- gesture rules ---------- */
+function thumbState(p) {
+  const s = dist(p[0], p[9]);
+  const curled = (tip, mcp) => dist(p[tip], p[0]) < dist(p[mcp], p[0]) * 1.35;
+  if (!(curled(8, 5) && curled(12, 9) && curled(16, 13) && curled(20, 17))) return null;
+  if (dist(p[4], p[2]) < 0.65 * s) return null;
+  const dx = p[4].x - p[2].x, dy = p[2].y - p[4].y;
+  if (dy > 0.6 * s && dy > Math.abs(dx) * 0.8 && p[4].y < p[5].y - 0.2 * s) return 'up';
+  if (-dy > 0.6 * s && -dy > Math.abs(dx) * 0.8 && p[4].y > p[5].y + 0.2 * s) return 'down';
+  return null;
+}
+
+function heartInfo(a, b) {
+  const s = (dist(a[0], a[9]) + dist(b[0], b[9])) / 2;
+  const dT = dist(a[4], b[4]), dI = dist(a[8], b[8]), palms = dist(a[9], b[9]);
+  const iy = (a[8].y + b[8].y) / 2, ty = (a[4].y + b[4].y) / 2;
+  if (dT < s && dI < s && palms > 0.9 * s && iy < ty - 0.05 * s) {
+    return {type: 'love', cx: (a[8].x + b[8].x + a[4].x + b[4].x) / 4, cy: (iy + ty) / 2, w: Math.max(palms * 0.9, s * 1.6)};
+  }
+  return null;
+}
+
+function classify(hs) {
+  if (hs.length === 2) { const h = heartInfo(hs[0], hs[1]); if (h) return h; }
+  for (const p of hs) {
+    const t = thumbState(p);
+    if (t) return {type: t, x: p[4].x, y: p[4].y};
+  }
+  return null;
+}
+
+function updateStable(info) {
+  const cand = info ? info.type : null;
+  if (cand === pending) pendCount++; else { pending = cand; pendCount = 0; }
+  if (pendCount >= (cand ? 3 : 8) && stable !== pending) {
+    stable = pending; stableInfo = info;
+    onChange(stable);
+  }
+  if (stable && stable === cand) stableInfo = info;
+}
+
+function onChange(g) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.g === g));
+  if (!g || !stableInfo) return;
+  if (g === 'up') burst(stableInfo.x, stableInfo.y, 70, 'confetti');
+  if (g === 'love') burst(stableInfo.cx, stableInfo.cy, 28, 'heart');
+}
+
+/* ---------- particles ---------- */
+const HEART_COL = ['#ff3d8b', '#ff6fa8', '#ff2d55', '#ff9ac1', '#ff5a5a'];
+const CONF_COL = ['#ffc531', '#fff2a8', '#ff9f1c', '#ffffff', '#ff5d8f', '#4aa8ff', '#43d98c'];
+
+function add(o) {
+  if (particles.length > 280) return;
+  particles.push(Object.assign({age: 0, life: 2, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, size: 20, sway: 0, swf: 3, ph: Math.random() * 6}, o));
+}
+function burst(x, y, n, kind) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(200, 520) * K;
+    if (kind === 'heart') add({kind, x, y, vx: Math.cos(a) * sp * 0.8, vy: Math.sin(a) * sp * 0.8 - 80 * K, g: -40 * K, life: rand(1.2, 2.2), size: rand(16, 40) * K, rot: rand(-.5, .5), vr: rand(-2, 2), color: pick(HEART_COL)});
+    else add({kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 160 * K, g: 520 * K, life: rand(1.1, 2), size: rand(8, 20) * K, rot: rand(0, 6), vr: rand(-14, 14), color: pick(CONF_COL)});
+  }
+}
+function emit(dt) {
+  if (!stable || !stableInfo) return;
+  const i = stableInfo;
+  if (stable === 'love') {
+    acc.a += dt * 26;
+    while (acc.a >= 1) {
+      acc.a--;
+      add({kind: 'heart', x: i.cx + rand(-0.5, 0.5) * i.w, y: i.cy + rand(-0.2, 0.3) * i.w, vx: rand(-30, 30) * K, vy: -rand(90, 220) * K, life: rand(1.8, 3), size: rand(16, 54) * K, color: pick(HEART_COL), sway: rand(20, 60) * K, swf: rand(2, 4), rot: rand(-.3, .3)});
+    }
+  } else if (stable === 'up') {
+    acc.a += dt * 5; acc.b += dt * 16;
+    while (acc.a >= 1) { acc.a--; add({kind: 'emoji', ch: '👍', x: i.x + rand(-40, 40) * K, y: i.y, vy: -rand(120, 240) * K, life: rand(1.4, 2.2), size: rand(34, 58) * K, sway: rand(20, 50) * K, swf: rand(2, 4)}); }
+    while (acc.b >= 1) { acc.b--; add({kind: 'star', x: i.x + rand(-90, 90) * K, y: i.y + rand(-90, 60) * K, vy: -rand(20, 80) * K, life: rand(.5, 1), size: rand(8, 20) * K, color: pick(CONF_COL), vr: rand(-3, 3)}); }
+  } else if (stable === 'down') {
+    acc.a += dt * 3; acc.b += dt * 70;
+    while (acc.a >= 1) { acc.a--; add({kind: 'emoji', ch: pick(['👎', '💧', '😢']), x: i.x + rand(-50, 50) * K, y: i.y, vy: rand(70, 150) * K, g: 60 * K, life: rand(1.6, 2.4), size: rand(32, 54) * K, sway: rand(10, 30) * K, swf: rand(2, 3)}); }
+    while (acc.b >= 1) { acc.b--; add({kind: 'drop', x: rand(-40, W + 40), y: -20, vx: -50 * K, vy: rand(650, 1000) * K, life: 2.2, size: rand(14, 28) * K, rot: 0.12}); }
+  }
+}
+function stepParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.age += dt;
+    if (p.age >= p.life || p.y > H + 80 || p.y < -100) { particles.splice(i, 1); continue; }
+    p.vy += p.g * dt;
+    p.x += p.vx * dt + (p.sway ? Math.sin(p.age * p.swf + p.ph) * p.sway * dt : 0);
+    p.y += p.vy * dt;
+    p.rot += p.vr * dt;
+  }
+}
+
+/* ---------- drawing ---------- */
+function heartPath(x, y, s) {
+  const w = s, h = s * 0.9;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h * 0.35);
+  ctx.bezierCurveTo(x, y, x - w / 2, y, x - w / 2, y + h * 0.35);
+  ctx.bezierCurveTo(x - w / 2, y + h * 0.7, x, y + h * 0.85, x, y + h);
+  ctx.bezierCurveTo(x, y + h * 0.85, x + w / 2, y + h * 0.7, x + w / 2, y + h * 0.35);
+  ctx.bezierCurveTo(x + w / 2, y, x, y, x, y + h * 0.35);
+  ctx.closePath();
+}
+function sparkle(r) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.3 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+function drawParticle(p) {
+  const t = p.age / p.life;
+  const a = Math.min(1, (1 - t) * 2.2, p.age * 8);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, a);
+  ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+  if (p.kind === 'heart') { ctx.fillStyle = p.color; heartPath(0, -p.size * 0.45, p.size); ctx.fill(); }
+  else if (p.kind === 'emoji') { ctx.font = p.size + 'px ' + EMOJI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.ch, 0, 0); }
+  else if (p.kind === 'star') { ctx.fillStyle = p.color; sparkle(p.size); }
+  else if (p.kind === 'confetti') { ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); }
+  else if (p.kind === 'drop') { ctx.strokeStyle = 'rgba(125,190,255,.8)'; ctx.lineWidth = 2 * K + 1; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -p.size / 2); ctx.lineTo(0, p.size / 2); ctx.stroke(); }
+  ctx.restore();
+}
+function vignette(rgb, alpha) {
+  if (alpha < 0.01) return;
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${alpha})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function drawSkeleton() {
+  const col = COLORS[stable || 'none'];
+  for (const p of hands) {
+    ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, 3.5 * K); ctx.strokeStyle = col; ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    for (const [a, b] of CONN) { ctx.moveTo(p[a].x, p[a].y); ctx.lineTo(p[b].x, p[b].y); }
+    ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#fff';
+    p.forEach((q, i) => { ctx.beginPath(); ctx.arc(q.x, q.y, ([4, 8, 12, 16, 20].includes(i) ? 6 : 3.5) * K, 0, 7); ctx.fill(); });
+  }
+}
+function drawBigHeart(now) {
+  if (!stableInfo || stable !== 'love' || lv.love < 0.02) return;
+  const i = stableInfo, s = i.w * (1 + 0.06 * Math.sin(now * 0.01)) * lv.love;
+  ctx.save();
+  ctx.shadowColor = '#ff3d8b'; ctx.shadowBlur = 36;
+  ctx.fillStyle = 'rgba(255,61,139,.34)'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3;
+  heartPath(i.cx, i.cy - s * 0.5, s); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawBanner(now) {
+  const g = ['love', 'up', 'down'].find(k => lv[k] > 0.02);
+  if (!g) return;
+  const L = lv[g], cfg = BANNER[g], size = Math.min(W * 0.12, 88);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, L * 1.4);
+  ctx.translate(W / 2, H * 0.13);
+  const pop = 0.7 + 0.3 * Math.min(1, L * 1.3) + 0.03 * Math.sin(now * 0.009);
+  ctx.scale(pop, pop);
+  ctx.font = '700 ' + size + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.18; ctx.strokeStyle = 'rgba(10,8,18,.85)';
+  ctx.strokeText(cfg.text, 0, 0);
+  ctx.shadowColor = cfg.color; ctx.shadowBlur = size * 0.5; ctx.fillStyle = cfg.color;
+  ctx.fillText(cfg.text, 0, 0);
+  ctx.restore();
+}
+
+/* ---------- main loop ---------- */
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now;
+  if (stage.hidden) return;
+
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const res = landmarker.detectForVideo(video, now);
+    const mirror = facing === 'user';
+    hands = (res.landmarks || []).map(l => l.map(p => ({x: (mirror ? 1 - p.x : p.x) * W, y: p.y * H})));
+    updateStable(classify(hands));
+    if (hands.length !== lastCount) {
+      lastCount = hands.length;
+      setStatus(hands.length ? hands.length + ' tangan terdeteksi' : 'Cari tangan…', 'ok');
+    }
+  }
+
+  for (const k of ['love', 'up', 'down']) lv[k] += ((stable === k ? 1 : 0) - lv[k]) * Math.min(1, dt * 7);
+  emit(dt); stepParticles(dt);
+
+  ctx.clearRect(0, 0, W, H);
+  if (lv.down > 0.01) { ctx.fillStyle = `rgba(24,44,88,${0.34 * lv.down})`; ctx.fillRect(0, 0, W, H); }
+  vignette('255,61,139', 0.32 * lv.love);
+  vignette('255,197,49', 0.28 * lv.up);
+  if (showSkel) drawSkeleton();
+  drawBigHeart(now);
+  for (const p of particles) drawParticle(p);
+  drawBanner(now);
+}
+
+/* ---------- UI ---------- */
+function showError(text) {
+  const m = $('#msg'); m.textContent = text; m.style.display = 'block';
+  setStatus('Gagal', 'err');
+  $('#go').disabled = false; $('#go').textContent = 'Coba lagi';
+  $('#start').hidden = false; stage.hidden = true; $('#foot').hidden = true;
+}
+
+$('#go').addEventListener('click', async () => {
+  $('#go').disabled = true; $('#msg').style.display = 'none';
+  setStatus('Buka kamera…', 'wait');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+    await openCamera();
+  } catch (e) {
+    const where = !window.isSecureContext
+      ? ' Kamera HP perlu halaman HTTPS. File HTML yang dibuka langsung dari ZArchiver/file lokal tidak bisa meminta akses kamera. Upload file ini ke hosting HTTPS seperti GitHub Pages, lalu buka link-nya di Chrome.'
+      : '';
+    const why = {NotAllowedError: 'Izin kamera ditolak. Izinkan kamera untuk Chrome dari pengaturan situs.', SecurityError: 'Browser memblokir akses kamera.', NotFoundError: 'Kamera ga ketemu.', NotReadableError: 'Kamera lagi dipakai aplikasi lain. Tutup aplikasi kamera/video lalu coba lagi.'}[e && e.name] || 'Kamera ga bisa dibuka. Coba Chrome versi terbaru.';
+    showError(why + where + ' (kode: ' + ((e && e.name) || e) + ')');
+    return;
+  }
+  $('#start').hidden = true; $('#foot').hidden = false; fit();
+  setStatus('Memuat model tangan…', 'wait');
+  try { await loadModel(); }
+  catch (e) { showError('Model tangan gagal dimuat. Pastikan internet nyala, terus coba lagi.'); return; }
+  setStatus('Cari tangan…', 'ok');
+  try { await document.fonts.load('700 40px Fredoka'); } catch (e) {}
+});
+
+$('#skel').addEventListener('click', e => { showSkel = !showSkel; e.currentTarget.setAttribute('aria-pressed', showSkel); });
+$('#flip').addEventListener('click', async () => {
+  facing = facing === 'user' ? 'environment' : 'user';
+  try { await openCamera(); } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; try { await openCamera(); } catch (e2) {} }
+});
+
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
